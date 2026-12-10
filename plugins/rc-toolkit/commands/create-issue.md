@@ -42,19 +42,20 @@ Work through these steps **sequentially** — each step builds on the previous o
      - `## Context` — what you observed in the code / recent commits / CI, with file paths and line numbers where applicable.
      - `## Proposed outcome` — acceptance criteria as a bulleted checklist.
      - `## Notes` *(optional)* — anything the reporter should know (related issues, workarounds, out-of-scope items).
+   - **Labels:** choose the labels yourself from the **Available labels** list above, based on what the issue is (e.g. bug vs. enhancement vs. documentation) and the label descriptions. Pick only labels that clearly fit; zero labels is fine. Never invent labels that are not in the list.
 
-4. **Show the draft and confirm.** Print the full title and body back to the user, then use `AskUserQuestion` to:
-   - Confirm the issue should be created as drafted (or request edits).
-   - Pick zero or more labels from the **Available labels** list above. Do not invent new labels.
-   - Ask whether to self-assign (`--assignee @me`). Default is no.
+4. **Show the draft and confirm.** Print the full title, the chosen labels, and the body back to the user, then use `AskUserQuestion` to ask a single question: should the issue be submitted as drafted? Offer two options — **Submit as drafted** and **Request edits**. Do not ask about labels or assignees separately; labels are your call and the issue is never assigned to anyone.
+   - If the user requests edits (or answers with free-text changes, including label changes), apply them, show the revised draft, and ask the same single question again.
 
-5. **Write the body to a temp file.** Only after explicit confirmation, use the `Write` tool to write the approved markdown body to `/tmp/rc-create-issue-body.md`. Do not use `cat` heredocs or nested command substitutions — the permission allowlist deliberately does not include `cat`, and `--body-file` keeps the command simple.
+5. **Write the body to a temp file.** Only after the user chooses **Submit as drafted**, use the `Write` tool to write the approved markdown body to `/tmp/rc-create-issue-body.md`. Do not use `cat` heredocs or nested command substitutions — the permission allowlist deliberately does not include `cat`, and `--body-file` keeps the command simple.
 
 6. **Create the issue.** Run the command as a single `gh issue create` invocation (no pipes, no `$()`, no `&&` chains):
 
    ```bash
-   gh issue create --title "<approved title>" --body-file /tmp/rc-create-issue-body.md [--label "<label>"]... [--assignee @me]
+   gh issue create --title "<approved title>" --body-file /tmp/rc-create-issue-body.md [--label "<label>"]...
    ```
+
+   Never pass `--assignee` — issues are created unassigned.
 
 7. **Report the result.** Print the issue URL returned by `gh issue create` so the user can click through to it. The temp file at `/tmp/rc-create-issue-body.md` can be left in place — it will be overwritten on the next run.
 
