@@ -2,7 +2,7 @@
 description: Run an Antigravity (agy) code review on the current branch
 model: haiku
 context: none
-allowed-tools: Bash(mkdir:*), Bash(agy:*), Bash(gh pr diff:*), Bash(git diff:*), Read
+allowed-tools: Bash(mkdir:*), Bash(agy:*), Bash(gh pr diff:*), Bash(git diff:*), Bash(echo:*), Read
 argument-hint: [--range from..to] [review instructions]
 ---
 
@@ -22,10 +22,11 @@ Uses the Antigravity CLI (`agy`) and its `code-review` plugin to autonomously ga
 **Prerequisites:**
 - `agy` installed and authenticated (run `agy` once to sign in with Google via OAuth).
 - The `code-review` plugin installed, which provides the `/code-review:pr-code-review` command. Install it directly with `agy plugin install code-review`, or import an existing Gemini CLI `code-review` extension with `agy plugin import gemini`.
+- **Recommended:** a Bash tool ceiling of at least 21 minutes. Large PRs take longer than 10 minutes to review (about 2.7 min per XHigh reasoning turn; a 123 KB diff took about 13 min). Claude Code's default ceiling is 10 minutes, and a plugin cannot raise it. Set `BASH_MAX_TIMEOUT_MS` in the `env` block of your user `~/.claude/settings.json`, for example `"env": { "BASH_MAX_TIMEOUT_MS": "1800000" }` (30 min), or export it in the shell profile that starts Claude Code. Without it, the review still runs, but with the shorter 9m30s limit (see Step 0.5).
 
 ## Instructions
 
-**CRITICAL:** Your job is to run the exact Bash commands below and output the result. Do NOT skip, modify, or "improve" them. Do NOT substitute a different model name. Execute them exactly as written — the only permitted substitutions are the two named in Step 1 for `--range` and the review brief. Run the **Step 0 warm-up first**; only run the Step 1 review once the warm-up has passed.
+**CRITICAL:** Your job is to run the exact Bash commands below and output the result. Do NOT skip, modify, or "improve" them. Do NOT substitute a different model name. Execute them exactly as written — the only permitted substitutions are the three named in Step 1: `--range`, the review brief, and the time limit from Step 0.5. Run the **Step 0 warm-up first**; only run the Step 1 review once the warm-up has passed.
 
 ### Step 0: Warm Up agy (Health Check)
 
@@ -54,12 +55,29 @@ AGY REVIEW FAILED: agy warm-up health check failed after 3 attempts — <one-lin
 
 Below that line, include the last attempt's stderr (`tmp/agy_warmup_error.txt`) and the relevant common causes listed in Step 2 (not installed / not authenticated / `code-review` plugin missing / model unavailable or rate limited), then stop.
 
-### Step 1: Run the Antigravity Code Review
+### Step 0.5: Choose the Time Limit
 
-Run this exact command using the Bash tool with a 600s timeout. Do NOT change any flags or arguments. The only permitted substitutions: (1) when `--range <from>..<to>` was given, replace `gh pr diff > tmp/pr.diff` with `git diff <from>..<to> > tmp/pr.diff`; (2) when a review brief was given, append a final paragraph `REVIEW BRIEF: <text>` to the `-p` prompt, after the OUTPUT OVERRIDE paragraph.
+Run this exact command:
 
 ```bash
-mkdir -p tmp && gh pr diff > tmp/pr.diff && agy --add-dir "$(pwd)" --model "Gemini 4 Neon (XHigh)" --print-timeout 9m30s -p "/code-review:pr-code-review
+echo "BASH_MAX_TIMEOUT_MS=${BASH_MAX_TIMEOUT_MS:-600000}"
+```
+
+Use the printed number to pick ONE row. Use the same row for the whole review.
+
+| Printed value | Bash tool `timeout` for Step 1 | `--print-timeout` in Step 1 |
+|---|---|---|
+| `1260000` or more | `1260000` (21 min) | `20m` |
+| less than `1260000` (or not a number) | `600000` (10 min) | `9m30s` |
+
+**Run Step 1 in the FOREGROUND.** Do NOT set `run_in_background`. A background task returns at once, and the caller may then treat the empty result as a finished review. The foreground call waits until `agy` ends, so the result is always real.
+
+### Step 1: Run the Antigravity Code Review
+
+Run this exact command using the Bash tool, with the `timeout` from Step 0.5. Do NOT change any flags or arguments. The only permitted substitutions: (1) when `--range <from>..<to>` was given, replace `gh pr diff > tmp/pr.diff` with `git diff <from>..<to> > tmp/pr.diff`; (2) when a review brief was given, append a final paragraph `REVIEW BRIEF: <text>` to the `-p` prompt, after the OUTPUT OVERRIDE paragraph; (3) replace `<PRINT_TIMEOUT>` with the `--print-timeout` value from Step 0.5.
+
+```bash
+mkdir -p tmp && gh pr diff > tmp/pr.diff && agy --add-dir "$(pwd)" --model "Gemini 4 Neon (XHigh)" --print-timeout <PRINT_TIMEOUT> -p "/code-review:pr-code-review
 
 DIFF SOURCE: The PR diff has already been fetched to 'tmp/pr.diff' in the workspace. Read that file to get the diff. Do NOT run 'gh pr diff' or otherwise re-fetch it.
 
@@ -76,7 +94,7 @@ NO SPECULATION: Do not report a finding that depends on a fact you cannot verify
 OUTPUT OVERRIDE: Do NOT post this review to GitHub. Do NOT call create_pending_pull_request_review, add_comment_to_pending_review, or submit_pending_pull_request_review, and do NOT create any pending review or inline PR comments. Instead, write the complete review (summary plus every finding with file:line and severity) as plain text in your final response so it can be consolidated." 2>tmp/agy_code_review_error.txt
 ```
 
-**Timeout:** The Bash tool `timeout` stays at **600s (10 min)** — the harness maximum, so it cannot go higher on a stock install. `--print-timeout 9m30s` tells `agy` to stop waiting ~30s *before* that hard kill, so an overrunning review ends with `agy`'s own graceful timeout message (and a populated `tmp/agy_code_review_error.txt`) instead of an abrupt Bash kill that looks identical to the empty-stdout failure in Step 2. Without the flag, `agy` print mode defaults to a **5-minute** wait — too short for large diffs, which is why it is set explicitly. Keep `--print-timeout` just under the Bash `timeout`: if you raise one, raise the other — but note the Bash tool cannot exceed `600000` ms unless `BASH_MAX_TIMEOUT_MS` is raised in settings, which this plugin cannot do for its users.
+**Timeout:** Step 0.5 picks the pair. `--print-timeout` is always about 30–60 s *under* the Bash `timeout`, so an overrunning review ends with `agy`'s own graceful timeout message (and a populated `tmp/agy_code_review_error.txt`) instead of an abrupt Bash kill that looks identical to the empty-stdout failure in Step 2. Without the flag, `agy` print mode defaults to a **5-minute** wait — too short for large diffs. The Bash tool cannot go above `BASH_MAX_TIMEOUT_MS` (default `600000`, 10 min), and a plugin cannot raise it — only the user's settings can (see Prerequisites). That is why the 20-minute row needs the setting and the 9m30s row is the fallback. Twenty minutes covers the largest reviews seen so far (about 13 min) with headroom; `agy` still stops at that limit, so a stuck review cannot hang the caller.
 
 **Model:** The model MUST be `"Gemini 4 Neon (XHigh)"` — exactly as shown above, including the quotes and capitalization. This is an Antigravity model display string (run `agy models` to see the available list), NOT a Gemini API id. The `(XHigh)` suffix selects the highest reasoning effort and must be kept — do NOT drop to `(High)`/`(Medium)`/`(Low)`. Do NOT substitute any other value (e.g. the API id `gemini-4-neon-xhigh`, `gemini-neon`, or an older model like `Gemini 3.8 Flash (High)`).
 
@@ -106,5 +124,5 @@ Then report the detail below it. Common issues:
 - `agy` not authenticated — run `agy` once interactively to sign in with Google
 - `code-review` plugin not installed (`agy plugin install code-review`) — this provides the `/code-review:pr-code-review` command
 - Model not available or rate limited
-- Review hit the timeout — Step 1 already sets `--print-timeout 9m30s`, just under the 600s (10-min) Bash `timeout` ceiling. A review that needs longer cannot fit a stock harness's 10-min Bash cap; either narrow the diff (e.g. review with `--range`) or, only where you control the session, raise `BASH_MAX_TIMEOUT_MS` in settings and bump both the Bash `timeout` and `--print-timeout` together
+- Review hit the timeout (`print timeout after …` in the stderr file). Say which row Step 0.5 used. On the 9m30s row: tell the user to set `BASH_MAX_TIMEOUT_MS` to at least `1260000` in `~/.claude/settings.json` (see Prerequisites) and re-run. On the 20m row: the diff is too large for one review; suggest reviewing it in parts with `--range`
 - Permission soft-denial (`jetski: no output produced — a tool required the "command" permission...`) — the ALLOWED COMMANDS list above makes this rare; if it recurs, `agy` reached for a command outside the list (or one carrying a redirect). Read `${CLAUDE_PLUGIN_ROOT}/docs/agy-troubleshooting.md`; the `permissions.allow` allowlist there must be a superset of the prompt's list.
