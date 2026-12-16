@@ -50,6 +50,8 @@ Available on both hosts.
 |-------|-------------|
 | `auto-branch` | Fully autonomous feature development — implements, tests, creates PR, reviews, monitors CI, verifies the change in the running app with a screenshot posted to the PR, and summarizes |
 | `developer-workflows` | Runs the command workflows above on hosts without native slash commands (Codex). Inert in Claude Code, which uses the commands directly |
+| `herdr-worktree` | Claude Code in Herdr only. Opens one Herdr workspace + git worktree per issue and starts Claude there with `/rc-toolkit:auto-branch` typed or submitted. Uses the `gwthcauto` shell function when installed, otherwise runs the same steps by hand (`references/manual-launch.md`) |
+| `herdr-orchestrator` | Claude Code in Herdr only. Runs the session as a dispatcher for several worktree sessions: plans parallel sets by file overlap, briefs each session, relays user decisions, gates and squash-merges PRs, starts queued work, and closes finished workspaces |
 | `fix-ci-failures` | Hunts CI jobs that fail across recent runs, proves each flaky or genuine with a temporary repeat-run workflow, fixes the cause, validates on CI, then reverts the workflow. Repo-specific knowledge (workflow call graph, repro commands, known flake signatures) lives in a committed `.claude/ci-context.md` that the skill bootstraps on first run and appends to as it resolves failures |
 | `wizard` | Generates an interactive bash wizard (from `template.sh`) that walks a human through steps only they can do — dashboards, credentials, CI secrets, one-off migrations. Copied from [mattpocock/skills](https://github.com/mattpocock/skills) under MIT |
 
